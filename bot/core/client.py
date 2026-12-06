@@ -6,7 +6,7 @@ from discord.ext import commands
 
 from bot.core.service.settings import Settings
 
-class Client(commands.Bot):
+class Client(commands.Bot): 
     def __init__(self):
         super().__init__(command_prefix="!!", intents=discord.Intents.all(), case_insensitive=True)
         self.DEBUG = os.getenv("DEBUG", "false").lower() in ("1", "true")

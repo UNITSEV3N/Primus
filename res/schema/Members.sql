@@ -1,5 +1,3 @@
--- Create and use the default database
-CREATE DATABASE IF NOT EXISTS primus;
 USE primus;
 
 -- REGISTRY -------------------------------------------------------------------------
@@ -19,12 +17,12 @@ CREATE TABLE IF NOT EXISTS registry
 (
     id              BIGINT PRIMARY KEY,
     char_name       VARCHAR(25) NOT NULL DEFAULT 'NONE',
-    rank_name       VARCHAR(100) NOT NULL DEFAULT 'NONE',
-    rank_abbr       VARCHAR(25) NOT NULL DEFAULT 'NONE',
-    thumbnail       TEXT,
+    rank_id         INT UNSIGNED NOT NULL,
 
     FOREIGN KEY (id) REFERENCES members(id)
-        ON DELETE CASCADE ON UPDATE CASCADE
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    FOREIGN KEY (rank_id) REFERENCES ranks(id)
+        ON UPDATE CASCADE ON DELETE RESTRICT
 );
 
 -- Member progression

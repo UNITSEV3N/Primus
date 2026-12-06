@@ -8,14 +8,27 @@ from discord.ext import commands
 from bot import ASSET_ROOT
 from bot.core.exception import MemberExists, AuthorizationError
 from bot.core.service.access.member import Member
+from bot.core.service.access.ranking import Server
 from bot.core.service.database import Database
 from bot.util.nickname import set_nickname
 from bot.util.rolemanager import update_roles
+# TODO
+        # 1. Update schema with a role table, this needs to store all current roles for the bot
+        # 2. Following commands need completion/Planning
+        #   - Recruit
+        #   - Enlist
+        #   - Rank
+        # 3. Plan other commands
+        # 4. Recruit and Enlisted default roles needs to be setup as well
+        # 5. Setup and list all things required for this bot
 
 class Ranker(commands.Cog):
     def __init__(self, client):
         super().__init__()
+        self.client = client
         self._member_access = Member()
+        self._server_access = Server()
+        self._embed_colour = 0xFF7F50
 
     # COMMANDS ---------------------------------------------------------------------------------------------------------
 
@@ -29,7 +42,8 @@ class Ranker(commands.Cog):
         _member = ctx.guild.get_member(int(member))
 
         message = discord.Embed(
-            title="SCREEN"
+            title="SCREEN",
+            color=self._embed_colour
         )
         
         success = await asyncio.to_thread(self._member_access.add_member, _member.id, name, platform, "RECRUIT")
@@ -40,7 +54,7 @@ class Ranker(commands.Cog):
             message.add_field(name="", value=f'"{name}" was successfully screened.', inline=True)
             message.set_thumbnail(url=_member.avatar.url)
 
-            # assign roles
+            # assign roles recruit roles
             await update_roles(ctx, _member, [1525974580433518622])
 
             return await ctx.followup.send(embed=message, ephemeral=True)
@@ -49,19 +63,30 @@ class Ranker(commands.Cog):
             message.add_field(name="", value=f"Failed to add {_member.mention}", inline=True)
             return await ctx.followup.send(embed=message, ephemeral=True)
 
-    @app_commands.command(name="enlist", description=f"This is a description")
-    async def _enlist(self, ctx: discord.Interaction, member: str):
+    @app_commands.command(name="enlist", description="Enlist a screened recruit")
+    async def _enlist(self, ctx: discord.Interaction, member: str, name: str):
         await ctx.response.defer(ephemeral=True)
 
         if not await self.has_authorisation(ctx):
             return None
 
-        # _member = ctx.guild.get_member(int(member))
+        _member = ctx.guild.get_member(int(member))
+        rank = await asyncio.to_thread(self._server_access.get_default_rank)
+        if rank is None:
+            raise RuntimeError("No ranks configured in the database.")
 
-        message = discord.Embed(
-            title="SCREEN"
+        message = discord.Embed(title="ENLIST", color=self._embed_colour)
+
+        success = await asyncio.to_thread(
+            self._member_access.enlist_member, _member.id, name, rank
         )
-        message.add_field(name="", value="Database connection OK", inline=False)
+        if success:
+            await set_nickname(_member, name)
+            await update_roles(ctx, _member, [rank.role_id])
+            message.add_field(name="", value=f'{_member.mention} was enlisted as {rank.title} ({rank.abbreviation}).', inline=True)
+            message.set_thumbnail(url=_member.display_avatar.url)
+        else:
+            message.add_field(name="", value=f"{_member.mention} has not been screened yet.", inline=True)
 
         return await ctx.followup.send(embed=message, ephemeral=True)
 
