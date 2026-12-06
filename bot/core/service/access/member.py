@@ -2,6 +2,26 @@
 from bot.core.exception import MemberExists
 from bot.core.service.database import Database
 
+from dataclasses import dataclass, field
+from datetime import datetime
+
+@dataclass
+class MemberProfile:
+    id: int
+    username: str
+    platform: str
+    joined: datetime
+    char_name: str | None = None
+    rank_id: int | None = None
+    rank_title: str | None = None
+    rank_code: str | None = None
+    rank_abbreviation: str | None = None
+    hierarchy: int | None = None
+    current_point: int = 0
+    current_events: int = 0
+    held_events: int = 0
+    barred: bool = False
+
 class Member:
     def __init__(self):
         self.database = Database()
@@ -95,3 +115,57 @@ class Member:
                 return cursor.fetchall()
             finally:
                 cursor.close()
+
+    def get_single_member(self, id: int) -> MemberProfile | None:
+        with Database.get_connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            try:
+                query = """
+                    SELECT
+                        m.id,
+                        m.username,
+                        m.platform,
+                        m.joined,
+                        r.char_name,
+                        r.rank_id,
+                        rk.title AS rank_title,
+                        rk.code AS rank_code,
+                        rk.abbreviation AS rank_abbreviation,
+                        p.hierarchy,
+                        p.current_point,
+                        p.current_events,
+                        p.held_events,
+                        a.barred
+                    FROM members m
+                    LEFT JOIN registry r ON m.id = r.id
+                    LEFT JOIN ranks rk ON r.rank_id = rk.id
+                    LEFT JOIN progression p ON m.id = p.id
+                    LEFT JOIN activity a ON m.id = a.id
+                    WHERE m.id = %s
+                """
+                cursor.execute(query, (id,))
+                row = cursor.fetchone()
+    
+                if not row:
+                    return None
+    
+                return MemberProfile(
+                    id=row["id"],
+                    username=row["username"],
+                    platform=row["platform"],
+                    joined=row["joined"],
+                    char_name=row["char_name"],
+                    rank_id=row["rank_id"],
+                    rank_title=row["rank_title"],
+                    rank_code=row["rank_code"],
+                    rank_abbreviation=row["rank_abbreviation"],
+                    hierarchy=row["hierarchy"],
+                    current_point=row["current_point"] if row["current_point"] is not None else 0,
+                    current_events=row["current_events"] if row["current_events"] is not None else 0,
+                    held_events=row["held_events"] if row["held_events"] is not None else 0,
+                    barred=bool(row["barred"]) if row["barred"] is not None else False,
+                )
+            finally:
+                cursor.close()
+                
+    

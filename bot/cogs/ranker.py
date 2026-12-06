@@ -1,18 +1,20 @@
 import asyncio
 import os
 import discord
+import traceback
 
 from discord import app_commands
 from discord.ext import commands
 
 from bot import ASSET_ROOT
 from bot.core.exception import MemberExists, AuthorizationError
-from bot.core.service.access.member import Member
+from bot.core.service.access.member import Member, MemberProfile
 from bot.core.service.access.ranking import Server
 from bot.core.service.database import Database
 from bot.util.nickname import set_nickname
 from bot.util.rolemanager import update_roles
-# TODO
+
+    # TODO
         # 1. Update schema with a role table, this needs to store all current roles for the bot
         # 2. Following commands need completion/Planning
         #   - Recruit
@@ -32,7 +34,7 @@ class Ranker(commands.Cog):
 
     # COMMANDS ---------------------------------------------------------------------------------------------------------
 
-    @app_commands.command(name="screen", description=f"This is a description")
+    @app_commands.command(name="screen", description=f"Screen member into server, and select their platform")
     async def _screen(self, ctx: discord.Interaction, member: str, name: str, platform: str):
         await ctx.response.defer(ephemeral=True)
 
@@ -90,7 +92,7 @@ class Ranker(commands.Cog):
 
         return await ctx.followup.send(embed=message, ephemeral=True)
 
-    @app_commands.command(name="rename", description=f"This is a description")
+    @app_commands.command(name="rename", description=f"Rename a member")
     async def _rename(self, ctx: discord.Interaction, member: str, new_name: str):
         await ctx.response.defer(ephemeral=True)
         
@@ -116,9 +118,18 @@ class Ranker(commands.Cog):
             message.add_field(name="", value=f"Failed to rename {_member.mention}", inline=True)
             return await ctx.followup.send(embed=message, ephemeral=True)
 
-    # @app_commands.command(name="rank", description=f"This is a description")
-    # async def _rank(self, ctx: discord.Interaction, member: str):
-    #     pass
+    @app_commands.command(name="rank", description="View rank and progression details")
+    async def _rank(self, ctx: discord.Interaction):
+        await ctx.response.defer(ephemeral=True)
+
+        if not await self.has_authorisation(ctx):
+            return None
+
+        _member = ctx.guild.get_member(ctx.user.id) if ctx.guild else None
+        _data = self._member_access.get_single_member(_member.id)
+        
+        await ctx.followup.send(_data.rank_abbreviation, ephemeral=True)
+    
 
     # @app_commands.command(name="reward", description=f"This is a description")
     # async def _reward(self, ctx: discord.Interaction, member: str):
@@ -309,6 +320,7 @@ class Ranker(commands.Cog):
     @_screen.error
     @_enlist.error
     @_rename.error
+    @_rank.error
     async def _error(self, ctx, error):
         file = None
         warning = None
@@ -342,8 +354,23 @@ class Ranker(commands.Cog):
             embed.add_field(name="Message", value=str(error), inline=False)
             embed.add_field(name="Contact", value=f'Please contact: <@{support}>', inline=False)
             embed.color = discord.Color.red()
+            
+            exc = getattr(error, "original", error)
+            tb = exc.__traceback__
+            
+            # TODO
+            # This needs to be logged rather
+            
+            if tb is not None:
+                last_frame = traceback.extract_tb(tb)[-1]
+                print(
+                    f"\n[ERROR] {type(exc).__name__}: {exc} | "
+                    f"File: {last_frame.filename} | Line: {last_frame.lineno} | Func: {last_frame.name}"
+                    )
+            else:
+                print(f"[ERROR] {type(exc).__name__}: {exc} (no traceback available)")
 
-        embed.set_footer(text="By Order of LATIMER")
+        embed.set_footer(text="ERROR DETECTED")
 
         # Set the thumbnail if any
         if warning is not None:
