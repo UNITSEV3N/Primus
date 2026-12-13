@@ -16,6 +16,8 @@ class MemberProfile:
     rank_title: str | None = None
     rank_code: str | None = None
     rank_abbreviation: str | None = None
+    rank_thumbnail: str | None = None
+    next_rank_points: int | None = None
     hierarchy: int | None = None
     current_point: int = 0
     current_events: int = 0
@@ -131,6 +133,15 @@ class Member:
                         rk.title AS rank_title,
                         rk.code AS rank_code,
                         rk.abbreviation AS rank_abbreviation,
+                        rk.thumbnail_path AS rank_thumbnail,
+                        (
+                            SELECT nxt.points
+                            FROM ranks nxt
+                            WHERE rk.sort_order IS NOT NULL
+                              AND nxt.sort_order > rk.sort_order
+                            ORDER BY nxt.sort_order ASC
+                            LIMIT 1
+                        ) AS next_rank_points,
                         p.hierarchy,
                         p.current_point,
                         p.current_events,
@@ -159,6 +170,8 @@ class Member:
                     rank_title=row["rank_title"],
                     rank_code=row["rank_code"],
                     rank_abbreviation=row["rank_abbreviation"],
+                    rank_thumbnail=row["rank_thumbnail"],
+                    next_rank_points=row["next_rank_points"],
                     hierarchy=row["hierarchy"],
                     current_point=row["current_point"] if row["current_point"] is not None else 0,
                     current_events=row["current_events"] if row["current_events"] is not None else 0,

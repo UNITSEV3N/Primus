@@ -53,8 +53,14 @@ class Ranker(commands.Cog):
             await set_nickname(_member, name)
 
             # If successful add some text to embed message
-            message.add_field(name="", value=f'"{name}" was successfully screened.', inline=True)
-            message.set_thumbnail(url=_member.avatar.url)
+            message.add_field(
+                name="", 
+                value=f'"{name}" was successfully screened.', 
+                inline=True
+            )
+            message.set_thumbnail(
+                url=_member.avatar.url
+            )
 
             # assign roles recruit roles
             await update_roles(ctx, _member, [1525974580433518622])
@@ -77,13 +83,18 @@ class Ranker(commands.Cog):
         if rank is None:
             raise RuntimeError("No ranks configured in the database.")
 
-        message = discord.Embed(title="ENLIST", color=self._embed_colour)
+        message = discord.Embed(
+            title="ENLIST", 
+            color=self._embed_colour
+        )
 
         success = await asyncio.to_thread(
             self._member_access.enlist_member, _member.id, name, rank
         )
         if success:
-            await set_nickname(_member, name)
+            _default_rank = self._server_access.get_default_rank()
+            
+            await set_nickname(_member, name, code=_default_rank.code, abbr=_default_rank.abbreviation)
             await update_roles(ctx, _member, [rank.role_id])
             message.add_field(name="", value=f'{_member.mention} was enlisted as {rank.title} ({rank.abbreviation}).', inline=True)
             message.set_thumbnail(url=_member.display_avatar.url)
@@ -110,8 +121,14 @@ class Ranker(commands.Cog):
             await set_nickname(_member, new_name)
 
             # If successful add some text to embed message
-            message.add_field(name="", value=f'"{_member.mention}" was successfully renamed.', inline=True)
-            message.set_thumbnail(url=_member.avatar.url)
+            message.add_field(
+                name="", 
+                value=f'"{_member.mention}" was successfully renamed.', 
+                inline=True
+            )
+            message.set_thumbnail(
+                url=_member.avatar.url
+            )
             return await ctx.followup.send(embed=message, ephemeral=True)
         else:
             # Send failure message
@@ -121,16 +138,48 @@ class Ranker(commands.Cog):
     @app_commands.command(name="rank", description="View rank and progression details")
     async def _rank(self, ctx: discord.Interaction):
         await ctx.response.defer(ephemeral=True)
-
+    
         if not await self.has_authorisation(ctx):
             return None
-
-        _member = ctx.guild.get_member(ctx.user.id) if ctx.guild else None
-        _data = self._member_access.get_single_member(_member.id)
-        
-        await ctx.followup.send(_data.rank_abbreviation, ephemeral=True)
     
-
+        target_id = ctx.guild.get_member(ctx.user.id).id if (ctx.guild and ctx.guild.get_member(ctx.user.id)) else ctx.user.id
+        _data: MemberProfile | None = await asyncio.to_thread(
+            self._member_access.get_single_member, target_id
+        )
+    
+        if _data is None:
+            await ctx.followup.send("No member profile was found for your account.", ephemeral=True)
+            return
+    
+        rank_abbr = _data.rank_abbreviation or "Unranked"
+        rank_label = f"{_data.rank_code} - {_data.rank_title}" if (_data.rank_code and _data.rank_title) else (_data.rank_title or rank_abbr)
+        next_points = str(_data.next_rank_points) if _data.next_rank_points is not None else "MAX"
+    
+        message = discord.Embed(
+            title="RANK & PROGRESSION",
+            colour=discord.Color.red() if _data.barred else self._embed_colour,
+        )
+        message.add_field(
+            name="Operative",
+            value=f"{_data.char_name or ctx.user.display_name} | {rank_abbr}",
+            inline=False,
+        )
+        message.add_field(
+            name="Rank",
+            value=rank_label,
+            inline=False,
+        )
+        message.add_field(
+            name="Progression Points",
+            value=f"{_data.current_point}/{next_points}",
+            inline=False,
+        )
+    
+        if _data.rank_thumbnail:
+            message.set_thumbnail(url=_data.rank_thumbnail)
+    
+        await ctx.followup.send(embed=message, ephemeral=True)
+    
     # @app_commands.command(name="reward", description=f"This is a description")
     # async def _reward(self, ctx: discord.Interaction, member: str):
     #     pass
@@ -140,11 +189,11 @@ class Ranker(commands.Cog):
     #     pass
 
     # @app_commands.command(name="bar", description=f"This is a description")
-    # async def _bar(self, ctx: discord.Interaction, member: str):
+    # async def _bar(self, ctx: discord.Interaction, member: str, status: bool = False):
     #     pass
 
     # @app_commands.command(name="appoint", description=f"This is a description")
-    # async def _appoint(self, ctx: discord.Interaction, member: str):
+    # async def _appoint(self, ctx: discord.Interaction, member: str, rank: str):
     #     pass
 
     # @app_commands.command(name="promote", description=f"This is a description")

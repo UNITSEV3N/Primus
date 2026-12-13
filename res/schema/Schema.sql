@@ -1,4 +1,2 @@
-
-
 CREATE DATABASE IF NOT EXISTS primus;
 USE primus;
